@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S. personal</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#02070d;color:#cfefff;font-family:Arial,Helvetica,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px}
+h1{letter-spacing:6px;font-size:22px;color:#7fdcff;margin:6px 0 2px}
+.sub{color:#5f93ad;font-size:12px;letter-spacing:2px;margin-bottom:14px}
+#orb{width:170px;height:170px;border-radius:50%;margin:10px auto;background:radial-gradient(circle at 35% 35%,#bff3ff,#19b6ff 35%,#045a8f 65%,#021c30);box-shadow:0 0 45px #0aa7e8,0 0 110px rgba(10,167,232,.45);animation:pulse 3s ease-in-out infinite;cursor:pointer}
+#orb.speaking{animation:pulse .7s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+#status{color:#7fdcff;font-size:13px;min-height:18px;text-align:center}
+#chat{width:100%;max-width:640px;flex:1;overflow-y:auto;margin:14px 0;display:flex;flex-direction:column;gap:8px}
+.msg{padding:10px 14px;border-radius:14px;max-width:88%;line-height:1.45;font-size:15px;white-space:pre-wrap}
+.me{align-self:flex-end;background:#0b4a73;color:#fff}
+.jarvis{align-self:flex-start;background:#07263c;border:1px solid #0e5a86}
+.row{width:100%;max-width:640px;display:flex;gap:8px}
+input{flex:1;padding:13px;border-radius:12px;border:1px solid #0e5a86;background:#041826;color:#fff;font-size:16px}
+button{padding:12px 16px;border-radius:12px;border:1px solid #19b6ff;background:#063a5c;color:#cfefff;font-size:15px;cursor:pointer}
+button:active{background:#0a5a8c}
+.quick{width:100%;max-width:640px;display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;justify-content:center}
+.quick button{padding:8px 12px;font-size:13px;border-radius:20px}
+select{background:#041826;color:#cfefff;border:1px solid #0e5a86;border-radius:10px;padding:8px;margin-top:10px}
+</style>
+</head>
+<body>
+<h1>J.A.R.V.I.S.</h1>
+<div class="sub">PERSONAL · CONECTADO</div>
+<div id="orb" title="Tócame para hablar"></div>
+<div id="status">Iniciando sistemas…</div>
+<div id="chat"></div>
+<div class="row">
+<input id="inp" placeholder="Pregúntame algo, señor…" autocomplete="off">
+<button id="mic">🎙️</button>
+<button id="send">Enviar</button>
+</div>
+<div class="quick">
+<button data-q="boletín de hoy">Boletín de hoy</button>
+<button data-q="precio del dólar">Dólar en vivo</button>
+<button data-q="clima hoy">Clima en vivo</button>
+<button data-q="noticias de hoy">Noticias</button>
+<button data-q="dato de Chile">Dato de Chile</button>
+<button data-q="dato de Venezuela">Dato de Venezuela</button>
+<button data-q="dato de Europa">Dato de Europa</button>
+<button data-q="dato curioso">Dato curioso</button>
+</div>
+<select id="voiceMode">
+<option value="british">Voz: JARVIS británico</option>
+<option value="german">Voz: Alemán</option>
+<option value="spanish">Voz: Masculina en español</option>
+<option value="off">Voz: apagada</option>
+</select>
+<script>
+const chat=document.getElementById('chat'),inp=document.getElementById('inp'),statusEl=document.getElementById('status'),orb=document.getElementById('orb');
+let live={dolar:null,clima:null,noticias:null,fecha:null};
+function add(text,who){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+function pickVoice(){
+  const mode=document.getElementById('voiceMode').value; if(mode==='off')return null;
+  const vs=speechSynthesis.getVoices(); if(!vs.length)return null;
+  const male=/male|david|daniel|george|arthur|brian|christopher|eric|guy|stefan|conrad|diego|jorge|pablo|enrique/i;
+  let pool=vs;
+  if(mode==='british')pool=vs.filter(v=>/en[-_]GB/i.test(v.lang));
+  if(mode==='german')pool=vs.filter(v=>/^de/i.test(v.lang));
+  if(mode==='spanish')pool=vs.filter(v=>/^es/i.test(v.lang));
+  if(!pool.length)pool=vs.filter(v=>/^es/i.test(v.lang));
+  return pool.find(v=>male.test(v.name))||pool[0]||vs[0];
+}
+function speak(text){
+  if(!('speechSynthesis' in window))return;
+  const v=pickVoice(); if(!v)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text.replace(/[*_#`]/g,''));
+  u.voice=v;u.lang=v.lang;u.rate=0.96;u.pitch=0.85;
+  u.onstart=()=>orb.classList.add('speaking');u.onend=()=>orb.classList.remove('speaking');
+  speechSynthesis.speak(u);
+}
+function reply(text){add(text,'jarvis');speak(text);}
+async function loadLive(){
+  statusEl.textContent='Conectando con datos en vivo…';
+  const jobs=[];
+  jobs.push(fetch('https://mindicador.cl/api/dolar').then(r=>r.json()).then(d=>{
+    if(d&&d.serie&&d.serie[0])live.dolar=Math.round(d.serie[0].valor);
+  }).catch(()=>{}));
+  jobs.push(fetch('https://api.open-meteo.com/v1/forecast?latitude=-32.79&longitude=-71.20&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=America%2FSantiago').then(r=>r.json()).then(d=>{
+    if(d&&d.current)live.clima={temp:Math.round(d.current.temperature_2m),code:d.current.weather_code,max:Math.round(d.daily.temperature_2m_max[0]),min:Math.round(d.daily.temperature_2m_min[0])};
+  }).catch(()=>{}));
+  jobs.push(fetch('https://api.allorigins.win/raw?url='+encodeURIComponent('https://www.emol.com/rss/')).then(r=>r.text()).then(t=>{
+    const doc=new DOMParser().parseFromString(t,'text/xml');
+    const items=[...doc.querySelectorAll('item')].slice(0,5).map(i=>i.querySelector('title')?.textContent?.trim()).filter(Boolean);
+    if(items.length)live.noticias=items;
+  }).catch(()=>{}));
+  await Promise.allSettled(jobs);
+  live.fecha=new Date();
+  const ok=[live.dolar?'dólar':null,live.clima?'clima':null,live.noticias?'noticias':null].filter(Boolean);
+  statusEl.textContent=ok.length?('En línea · '+ok.join(' · ')+' · '+live.fecha.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})):'Sin conexión a datos en vivo, señor';
+}
+const codeText=c=>({0:'despejado',1:'mayormente despejado',2:'parcialmente nublado',3:'nublado',45:'con niebla',48:'con niebla',51:'con llovizna',53:'con llovizna',55:'con llovizna',61:'con lluvia',63:'con lluvia',65:'con lluvia fuerte',80:'con chubascos',81:'con chubascos',82:'con chubascos fuertes',95:'con tormenta'}[c]||'con tiempo variable');
+const facts={
+chile:['Chile es el país más largo y angosto del mundo: más de 4.200 kilómetros de norte a sur.','El desierto de Atacama es uno de los lugares más secos del planeta, y por eso ahí están los grandes observatorios astronómicos.','La isla de Pascua, Rapa Nui, es famosa por sus moáis, estatuas gigantes de piedra.','Chile ganó la Copa América en 2015 y 2016.','El cóndor andino puede volar a más de 7.000 metros de altura.'],
+venezuela:['El Salto Ángel, en Venezuela, es la cascada más alta del mundo: 979 metros.','La arepa es el pan de maíz típico venezolano, rellena de queso, carne o pollo.','Simón Bolívar, el Libertador, nació en Caracas en 1783.','El lago de Maracaibo es el lago más grande de Sudamérica.','El béisbol es el deporte más popular de Venezuela.'],
+europa:['La Torre Eiffel mide 330 metros y fue la estructura más alta del mundo al inaugurarse en 1889.','Venecia está construida sobre más de 100 islas unidas por puentes.','Islandia es uno de los mejores lugares para ver auroras boreales.','El Coliseo de Roma tiene casi 2.000 años.','En Europa se hablan más de 200 idiomas.'],
+curioso:['Los pulpos tienen tres corazones.','La miel nunca se echa a perder: se ha encontrado miel de miles de años en tumbas egipcias y aún era comestible.','Un día en Venus dura más que un año en Venus.','Las abejas se comunican bailando para indicar dónde están las flores.','El corazón de una ballena azul es del tamaño de un auto pequeño.']
+};
+let factIdx={};
+function fact(k){factIdx[k]=((factIdx[k]||0)+1)%facts[k].length;return facts[k][factIdx[k]];}
+const knowledge=[
+[/salto angel|salto ángel/,'El Salto Ángel está en el Parque Nacional Canaima, Venezuela, y con 979 metros es la cascada más alta del mundo, señor.'],
+[/inflacion|inflación/,'La inflación es la subida general de los precios con el tiempo: con el mismo dinero se compra menos, señor.'],
+[/bitcoin|cripto/,'Bitcoin es una criptomoneda: dinero digital que funciona con una red llamada blockchain, sin un banco central. Es muy volátil, señor, sube y baja fuerte.'],
+[/union europea|unión europea/,'La Unión Europea es la alianza de 27 países europeos que comparten mercado y, muchos de ellos, la moneda euro, señor.'],
+[/italia/,'Italia, capital Roma, idioma italiano y moneda euro. Famosa por la pizza, la pasta, el Coliseo y Venecia, señor.'],
+[/francia/,'Francia, capital París, idioma francés y moneda euro. Famosa por la Torre Eiffel, los quesos y el vino, señor.'],
+[/alemania/,'Alemania, capital Berlín, idioma alemán y moneda euro. Famosa por sus autos, la cerveza y el Oktoberfest, señor.'],
+[/espana|españa/,'España, capital Madrid, idioma español y moneda euro. Famosa por la paella, las tapas y la Sagrada Familia de Barcelona, señor.'],
+[/gracias en aleman|gracias en alemán/,'Gracias en alemán se dice danke, se pronuncia dán-ke, señor.'],
+[/hola en ingles|hola en inglés/,'Hola en inglés se dice hello, se pronuncia jelóu, señor.'],
+[/agujero negro/,'Un agujero negro es una zona del espacio con tanta gravedad que ni la luz puede escapar de ella, señor.'],
+[/luna/,'La Luna es el satélite natural de la Tierra. El ser humano llegó a ella en 1969 con la misión Apolo 11, señor.'],
+[/chiste/,'¿Por qué los pájaros no usan Facebook? Porque ya tienen Twitter, señor.'],
+[/quien eres|quién eres|tu nombre/,'Soy J.A.R.V.I.S., su asistente personal, señor. Ahora también conectado a datos en vivo.'],
+[/gracias/,'A su servicio, señor.']
+];
+async function answer(qRaw){
+  const q=qRaw.toLowerCase();
+  if(/boletin|boletín|resumen de hoy/.test(q)){
+    await loadLive();
+    let parts=['Boletín de hoy, señor.'];
+    if(live.dolar)parts.push('El dólar está a '+live.dolar.toLocaleString('es-CL')+' pesos chilenos.');
+    if(live.clima)parts.push('En su zona está '+codeText(live.clima.code)+', con '+live.clima.temp+' grados, máxima de '+live.clima.max+' y mínima de '+live.clima.min+'.');
+    if(live.noticias)parts.push('Titulares: '+live.noticias.slice(0,3).join('. ')+'.');
+    if(parts.length===1)parts.push('No logré conectar con los datos en vivo en este momento.');
+    return reply(parts.join(' '));
+  }
+  if(/dolar|dólar/.test(q)){
+    if(!live.dolar)await loadLive();
+    const m=q.match(/(\d[\d.]*)\s*(dolares|dólares|usd)/);
+    if(live.dolar&&m){const n=parseFloat(m[1].replace(/\./g,''));return reply(n+' dólares son aproximadamente '+Math.round(n*live.dolar).toLocaleString('es-CL')+' pesos chilenos, señor, con el dólar a '+live.dolar.toLocaleString('es-CL')+'.');}
+    return reply(live.dolar?('El dólar está a '+live.dolar.toLocaleString('es-CL')+' pesos chilenos en este momento, señor.'):'No logré obtener el dólar en vivo ahora, señor. Revise su conexión.');
+  }
+  if(/clima|tiempo|temperatura/.test(q)){
+    if(!live.clima)await loadLive();
+    return reply(live.clima?('En su zona está '+codeText(live.clima.code)+', con '+live.clima.temp+' grados ahora, máxima de '+live.clima.max+' y mínima de '+live.clima.min+', señor.'):'No logré obtener el clima en vivo ahora, señor.');
+  }
+  if(/noticias|titulares|que paso|qué pasó/.test(q)){
+    if(!live.noticias)await loadLive();
+    return reply(live.noticias?('Titulares de hoy, señor: '+live.noticias.join('. ')+'.'):'No logré cargar noticias en vivo ahora, señor.');
+  }
+  if(/dato de chile/.test(q))return reply(fact('chile'));
+  if(/dato de venezuela/.test(q))return reply(fact('venezuela'));
+  if(/dato de europa/.test(q))return reply(fact('europa'));
+  if(/dato curioso|dato/.test(q))return reply(fact('curioso'));
+  if(/hora/.test(q))return reply('Son las '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})+', señor.');
+  if(/fecha|que dia|qué día/.test(q))return reply('Hoy es '+new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+', señor.');
+  const calc=q.replace(/cuanto es|cuánto es/g,'').trim();
+  if(/^[\d\s+\-*/().,]+$/.test(calc)&&/\d/.test(calc)&&/[+\-*/]/.test(calc)){
+    try{const r=Function('return ('+calc.replace(/,/g,'.')+')')();return reply('Eso da '+r+', señor.');}catch(e){}
+  }
+  for(const [re,txt] of knowledge)if(re.test(q))return reply(txt);
+  return reply('Eso aún no lo tengo cargado en esta versión, señor. Puedo darle el boletín en vivo, dólar, clima, noticias, datos de Chile, Venezuela y Europa, cálculos y la hora.');
+}
+function send(){const t=inp.value.trim();if(!t)return;add(t,'me');inp.value='';answer(t);}
+document.getElementById('send').onclick=send;
+inp.addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+document.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{add(b.dataset.q,'me');answer(b.dataset.q);});
+function listen(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){reply('Este navegador no trae reconocimiento de voz, señor. Use Chrome.');return;}
+  const r=new SR();r.lang='es-CL';statusEl.textContent='Escuchando, señor…';
+  r.onresult=e=>{const t=e.results[0][0].transcript;add(t,'me');answer(t);};
+  r.onend=()=>loadLive();r.onerror=()=>{statusEl.textContent='No le escuché, señor.';};
+  r.start();
+}
+document.getElementById('mic').onclick=listen;
+orb.onclick=listen;
+if('speechSynthesis' in window)speechSynthesis.onvoiceschanged=()=>{};
+loadLive().then(()=>reply('Sistemas en línea, señor. Ya estoy conectado: pregúnteme por el boletín de hoy, el dólar, el clima o las noticias.'));
+</script>
+</body>
+</html>
